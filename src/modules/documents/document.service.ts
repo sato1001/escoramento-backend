@@ -149,7 +149,7 @@ export class DocumentService {
 
     return {
       url,
-      expiresInSeconds: env.AWS_S3_SIGNED_URL_EXPIRES_SECONDS,
+      expiresInSeconds: env.S3_SIGNED_URL_EXPIRES_SECONDS,
       originalName: doc.originalName,
       mimeType: doc.mimeType,
     };

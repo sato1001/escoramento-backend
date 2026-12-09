@@ -93,4 +93,8 @@ export class LocalStorageProvider implements StorageProvider {
       throw new StorageError('Arquivo não encontrado no armazenamento local.');
     }
   }
+
+  async download(key: string): Promise<Buffer> {
+    return this.readFile(key);
+  }
 }

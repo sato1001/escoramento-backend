@@ -3,56 +3,128 @@
 API REST em Node.js, TypeScript e Express para recebimento e gerenciamento de solicitações de locação de equipamentos (Escoramento.com).
 
 ## Stack
-* **Runtime / Linguagem**: Node.js 22+ e TypeScript
+* **Runtime / Linguagem**: Node.js 20+ (testado em v24) e TypeScript
 * **Framework HTTP**: Express
 * **Banco de Dados**: MongoDB + Mongoose
 * **Validação**: Zod
-* **Upload & Storage**: Multer (memória + validação de *magic bytes*) + `StorageProvider` (`LocalStorageProvider` e `S3StorageProvider` via AWS SDK v3)
+* **Upload & Storage**: Multer (memória + validação de *magic bytes*) + `StorageProvider` (`MinioStorageProvider`, `S3StorageProvider` via AWS SDK v3 e `LocalStorageProvider`)
 * **Autenticação**: JWT (`jsonwebtoken`) + `bcryptjs`
+* **Documentação Interativa**: Swagger UI (`/api-docs`)
 * **Testes**: Vitest + Supertest + `mongodb-memory-server`
 
-## Pré-requisitos
-* Node.js 20+ e npm
-* Docker e Docker Compose (para subir o MongoDB localmente)
+---
 
-## Instalação
+# Executando localmente com MinIO
+
+O MinIO é o provedor de armazenamento padrão para desenvolvimento local (`STORAGE_PROVIDER=minio`), oferecendo uma API compatível com AWS S3 sem exigir conta ou credenciais AWS.
+
+### Pré-requisitos
+* Node.js 20+
+* npm
+* Docker
+* Docker Compose
+
+### Configuração
+1. Clone o repositório e acesse a pasta do backend:
+   ```bash
+   cd escoramento-backend
+   ```
+2. Crie o arquivo `.env` a partir do `.env.example`:
+   ```bash
+   cp .env.example .env
+   ```
+3. Confira as variáveis principais no `.env`:
+   * `STORAGE_PROVIDER=minio`
+   * `S3_REGION=us-east-1`
+   * `S3_BUCKET=escoramento-documents`
+   * `S3_ENDPOINT=http://localhost:9000` (se o backend rodar dentro de outro container Docker na mesma rede, use `http://minio:9000`)
+   * `S3_ACCESS_KEY=minioadmin`
+   * `S3_SECRET_KEY=change-this-local-password`
+   * `MINIO_ROOT_USER=minioadmin`
+   * `MINIO_ROOT_PASSWORD=change-this-local-password`
+   * `MONGODB_URI=mongodb://localhost:27017/escoramento` (ou sua string do MongoDB Atlas)
+4. Inicie o MongoDB e o MinIO via Docker Compose.
+5. **Inicialização do bucket**: não é necessário criar o bucket manualmente. Na inicialização do backend (e antes do primeiro upload), o `MinioStorageProvider` executa `ensureBucket()` de forma idempotente via `HeadBucketCommand` + `CreateBucketCommand`, garantindo que o bucket `escoramento-documents` exista e permaneça privado.
+6. Instale as dependências com `npm install`.
+7. Não há migrations manuais; os índices e coleções do Mongoose são criados automaticamente.
+8. Inicie o backend em modo desenvolvimento (`npm run dev`).
+9. Execute os testes (`npm test`).
+
+### Comandos
 ```bash
-npm install
 cp .env.example .env
-```
 
-## Variáveis de ambiente
-Veja todas as opções em [`.env.example`](.env.example). Principais variáveis:
-* `PORT`: Porta da API (padrão `3001`)
-* `CORS_ORIGIN`: Origem permitida para o frontend (padrão `http://localhost:3000`)
-* `MONGODB_URI`: String de conexão MongoDB (padrão `mongodb://localhost:27017/escoramento`)
-* `STORAGE_PROVIDER`: `local` (desenvolvimento) ou `s3` (AWS S3)
-* `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`: Configuração de autenticação administrativa
-
-> **Credencial de demonstração**: o `.env.example` traz configurado o e-mail `admin@escoramento.com` e o hash correspondente à senha `Admin@123`. Em produção, gere um novo hash bcrypt e altere `JWT_SECRET`.
-
-## Como iniciar o MongoDB
-```bash
 docker compose up -d
-```
 
-## Como executar em desenvolvimento
-```bash
+npm install
+
 npm run dev
 ```
-Verifique a saúde da API em `GET http://localhost:3001/health`.
 
-## Como executar testes
+Para executar verificações e testes:
 ```bash
 npm run typecheck
 npm test
 ```
-* **Testes unitários** (`tests/unit/`): validam regras puras de transição de status (`request.domain.ts`) e assinatura binária/*magic bytes* e limites de arquivos (`file-validator.ts`).
-* **Testes de integração da API** (`tests/integration/`): executam a aplicação Express completa contra `mongodb-memory-server` e um `StorageProvider` mockado (simulando S3 sem chamadas externas à AWS).
 
-## Armazenamento: Local vs AWS S3
-* **Storage Local (`STORAGE_PROVIDER=local`)**: grava os arquivos em `LOCAL_STORAGE_DIR` (`./uploads`) com chaves UUID e gera URLs temporárias assinadas com HMAC-SHA256 servidas em `/api/documents/local-download`.
-* **AWS S3 (`STORAGE_PROVIDER=s3`)**: utiliza `@aws-sdk/client-s3` e `@aws-sdk/s3-request-presigner` com bucket privado e URLs pré-assinadas com expiração configurável (`AWS_S3_SIGNED_URL_EXPIRES_SECONDS=300`). Defina `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no `.env`.
+> **Credencial administrativa de demonstração**: o `.env.example` configura `admin@escoramento.com` / `Admin@123`. Em produção, gere um novo hash bcrypt e altere `JWT_SECRET`.
+
+### Acesso ao MinIO
+* **Console administrativo**: `http://localhost:9001`
+* **Endpoint da API S3**: `http://localhost:9000`
+* **Usuário**: `minioadmin` (definido por `MINIO_ROOT_USER`)
+* **Senha**: `change-this-local-password` (definida por `MINIO_ROOT_PASSWORD`)
+* **Bucket padrão**: `escoramento-documents` (privado)
+
+Para visualizar os objetos armazenados e confirmar um upload:
+1. Acesse `http://localhost:9001` e faça login com as credenciais acima.
+2. No menu lateral, clique em **Object Browser** e selecione o bucket `escoramento-documents`.
+3. Os arquivos enviados aparecerão organizados sob o prefixo `requests/<requestId>/<uuid>.<ext>`.
+4. Os metadados correspondentes ficam salvos na coleção `documents` do MongoDB.
+
+### Persistência
+Os dados do MongoDB e os objetos enviados ao MinIO são preservados entre reinicializações nos volumes Docker `mongodb_data` e `minio_data` definidos em [`docker-compose.yml`](docker-compose.yml).
+
+Para parar os containers mantendo os dados:
+```bash
+docker compose down
+```
+
+Para remover os containers **e apagar todos os dados locais** (atenção: isso remove permanentemente os documentos de teste no MinIO e os registros do MongoDB local):
+```bash
+docker compose down -v
+```
+
+> **Nota sobre a imagem Docker do MinIO**: utiliza-se `cgr.dev/chainguard/minio:latest`, pois as imagens comunitárias gratuitas em `minio/minio` foram descontinuadas no Docker Hub.
+
+---
+
+### Configuração para AWS S3
+
+Para utilizar o AWS S3 real em produção ou homologação:
+1. Defina `STORAGE_PROVIDER=s3` no `.env`.
+2. Configure `S3_REGION` (ex.: `us-east-1`) e `S3_BUCKET` com o nome do bucket privado na AWS.
+3. Deixe `S3_ENDPOINT` vazio para que o AWS SDK v3 utilize o endpoint padrão da AWS automaticamente.
+4. **Credenciais seguras e IAM Roles**:
+   * Quando executado em EC2, ECS, EKS ou Lambda com **IAM Role** associada, deixe `S3_ACCESS_KEY` e `S3_SECRET_KEY` vazios — o `S3Client` utilizará automaticamente a cadeia padrão de credenciais do AWS SDK.
+   * Fora de ambiente AWS com IAM Role, forneça `S3_ACCESS_KEY` e `S3_SECRET_KEY` via variáveis de ambiente (nunca versionadas).
+5. **Permissões IAM mínimas necessárias** para o bucket:
+   * `s3:PutObject`
+   * `s3:GetObject`
+   * `s3:DeleteObject`
+   * `s3:ListBucket` (opcional, útil para diagnósticos)
+
+> **Status de validação AWS**: a integração `S3StorageProvider` utiliza o `@aws-sdk/client-s3` e `@aws-sdk/s3-request-presigner` oficiais e foi validada via testes unitários com mock do `S3Client` e via integração real contra MinIO (API S3-compatível), mas **não foi executada contra uma conta AWS S3 real** neste ambiente.
+
+---
+
+### Decisões técnicas
+* **Por que MinIO no desenvolvimento local**: permite testar localmente todo o fluxo S3 (upload, download, exclusão e URLs pré-assinadas com expiração) em ambiente idêntico ao de produção, sem depender de conta AWS.
+* **Abstração `StorageProvider`**: definida em [`src/infrastructure/storage/storage.provider.ts`](src/infrastructure/storage/storage.provider.ts) com os métodos `upload`, `download`, `delete` e `getSignedUrl`. Controllers e services dependem exclusivamente dessa interface; a seleção do provedor ocorre somente em [`src/infrastructure/storage/storage.factory.ts`](src/infrastructure/storage/storage.factory.ts).
+* **Reutilização entre `MinioStorageProvider` e `S3StorageProvider`**: ambos estendem [`S3CompatibleStorageProvider`](src/infrastructure/storage/s3-compatible.provider.ts), evitando duplicação de código ao utilizar o mesmo `@aws-sdk/client-s3`.
+* **Consistência entre MongoDB e armazenamento**: como não há transação distribuída, o [`DocumentService`](src/modules/documents/document.service.ts) aplica compensação explícita — se o upload ocorrer e a gravação no MongoDB falhar, os objetos enviados são removidos do storage; na exclusão, o objeto é removido do storage antes dos metadados no MongoDB.
+* **Diferenças entre MinIO e AWS S3 no projeto**: o MinIO utiliza `forcePathStyle: true`, `S3_ENDPOINT` customizado e criação automática/idempotente de bucket (`autoCreateBucket: true`); o AWS S3 utiliza endpoint padrão da AWS, virtual-hosted-style e assume bucket previamente provisionado via IaC/console.
+* **Consulta pública segura e Swagger**: `POST /api/requests/:identifier/status` recebe o `token` no body e compara via SHA-256 + `crypto.timingSafeEqual`. Documentação OpenAPI disponível em `http://localhost:3001/api-docs` e contratos em [`docs/api-contracts.md`](docs/api-contracts.md).
 
 ## Build e produção
 ```bash
@@ -60,23 +132,6 @@ npm run build
 npm start
 ```
 
-## Documentação da API
-Consulte os contratos completos em [`docs/api-contracts.md`](docs/api-contracts.md).
-
-## Decisões técnicas
-* **Polyrepo**: Backend e frontend em repositórios independentes, integrados por HTTP/REST documentado.
-* **Arquitetura modular**: Módulos `requests`, `documents` e `auth` organizados em `routes → controller → service → repository → model`, com regras de transição centralizadas em `request.domain.ts`.
-* **Consulta pública segura**: `POST /api/requests/:identifier/status` recebe o `token` no corpo da requisição (evitando vazamento em logs de URL/query string). O token aleatório é armazenado apenas como hash SHA-256 e comparado com `crypto.timingSafeEqual`.
-* **Validação de arquivos**: Verificação de tamanho (10 MB), quantidade (5), extensão, MIME e **magic bytes** (PDF, PNG, JPEG), com chave gerada pela aplicação.
-* **Consistência MongoDB ↔ Storage**: Compensação explícita — se a persistência no MongoDB falhar após o upload, os objetos enviados são removidos do storage; na remoção de documento, o objeto é removido do storage antes dos metadados no MongoDB.
-* **Feature Flags**: Não implementadas por não haver funcionalidade opcional que justifique a complexidade adicional neste escopo.
-
-## Uso de IA
-* Ferramenta utilizada: assistente de código integrado ao ambiente de desenvolvimento.
-* Atividades apoiadas: estruturação inicial dos módulos, geração de boilerplate Express/Mongoose/Zod, escrita de testes unitários/integração e documentação.
-* Revisão e validação: todo o código foi revisado quanto a tipagem estrita (`tsc --noEmit`), regras de domínio, segurança e testado via `vitest` (`18` testes passando).
-
-## Limitações conhecidas
-* Autenticação administrativa baseada em um único operador configurado via variáveis de ambiente (sem cadastro multiusuário).
-* A integração com AWS S3 foi implementada com SDK oficial, mas nos testes automatizados foi exercitada com mock de `StorageProvider` (não contra um bucket AWS real neste ambiente).
-* Sem fila assíncrona para reconciliação automática de objetos órfãos caso uma compensação de falha falhe; falhas são registradas em log para tratamento manual.
+## Uso de IA e limitações conhecidas
+* **Uso de IA**: assistente de código utilizado para estruturação modular, implementação do `MinioStorageProvider`, Docker Compose, testes e documentação; todo o código foi validado via `tsc --noEmit`, `npm run build` e `vitest`.
+* **Limitações conhecidas**: autenticação administrativa com operador único via variáveis de ambiente; reconciliação de falhas parciais registrada em log sem fila assíncrona.
