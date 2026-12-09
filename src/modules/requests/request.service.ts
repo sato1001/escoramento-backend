@@ -1,4 +1,8 @@
-import { NotFoundError, UnauthorizedError } from '../../shared/errors/app-error';
+import {
+  InvalidStatusTransitionError,
+  NotFoundError,
+  UnauthorizedError,
+} from '../../shared/errors/app-error';
 import {
   generateLookupToken,
   generateProtocolCode,
@@ -144,9 +148,15 @@ export class RequestService {
 
     assertValidStatusTransition(existing.status, nextStatus);
 
-    const updated = await this.requestRepository.updateStatus(id, nextStatus);
+    const updated = await this.requestRepository.updateStatusIfCurrent(
+      id,
+      existing.status,
+      nextStatus,
+    );
     if (!updated) {
-      throw new NotFoundError('Solicitação não encontrada.');
+      throw new InvalidStatusTransitionError(
+        'Conflito de concorrência: o status da solicitação foi alterado simultaneamente.',
+      );
     }
     return toAdminDTO(updated);
   }

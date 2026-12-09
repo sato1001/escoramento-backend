@@ -82,7 +82,7 @@ export class RequestRepository {
     const skip = (params.page - 1) * params.limit;
     const [docs, total] = await Promise.all([
       RequestModel.find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(params.limit)
         .exec(),
@@ -110,10 +110,14 @@ export class RequestRepository {
     return doc ? toEntity(doc) : null;
   }
 
-  async updateStatus(id: string, status: RequestStatus): Promise<RequestEntity | null> {
-    const doc = await RequestModel.findByIdAndUpdate(
-      id,
-      { $set: { status } },
+  async updateStatusIfCurrent(
+    id: string,
+    expectedStatus: RequestStatus,
+    nextStatus: RequestStatus,
+  ): Promise<RequestEntity | null> {
+    const doc = await RequestModel.findOneAndUpdate(
+      { _id: id, status: expectedStatus },
+      { $set: { status: nextStatus } },
       { new: true, runValidators: true },
     ).exec();
     return doc ? toEntity(doc) : null;
