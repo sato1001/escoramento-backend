@@ -52,7 +52,7 @@ const documentSchema = new Schema<DocumentMongoDocument>(
     },
     storageProvider: {
       type: String,
-      enum: ['local', 's3'],
+      enum: ['local', 'minio', 's3'],
       required: true,
     },
   },

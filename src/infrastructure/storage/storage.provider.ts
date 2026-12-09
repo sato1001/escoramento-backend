@@ -1,4 +1,4 @@
-export type StorageProviderName = 'local' | 's3';
+export type StorageProviderName = 'local' | 'minio' | 's3';
 
 export interface UploadFileInput {
   key: string;
@@ -14,6 +14,7 @@ export interface StoredFile {
 export interface StorageProvider {
   readonly providerName: StorageProviderName;
   upload(file: UploadFileInput): Promise<StoredFile>;
+  download(key: string): Promise<Buffer>;
   delete(key: string): Promise<void>;
-  getSignedUrl(key: string): Promise<string>;
+  getSignedUrl(key: string, expiresIn?: number): Promise<string>;
 }
