@@ -27,6 +27,7 @@ import {
 import { RequestService } from './modules/requests/request.service';
 import { env } from './shared/config/env';
 import { errorHandler } from './shared/middleware/error-handler';
+import { authLoginLimiter, publicRequestsLimiter } from './shared/middleware/rate-limit';
 import { requestLogger } from './shared/middleware/request-logger';
 
 export interface AppDependencies {
@@ -83,8 +84,9 @@ export function createApp(deps: AppDependencies = {}) {
   });
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
-  app.use('/api/requests', createPublicRequestRouter(requestController));
+  app.use('/api/requests', publicRequestsLimiter, createPublicRequestRouter(requestController));
   app.use('/api/documents', createLocalDownloadRouter(documentController));
+  app.use('/api/admin/auth/login', authLoginLimiter);
   app.use('/api/admin/auth', createAuthRouter(authController, requireAdminAuth));
 
   app.use(

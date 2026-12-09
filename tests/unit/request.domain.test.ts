@@ -64,4 +64,54 @@ describe('Request Domain - Regras de transição de status', () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it('rejeita nome vazio, telefone sem dígitos, descrição só com espaços ou acima de 3000 chars', () => {
+    expect(
+      createRequestBodySchema.safeParse({
+        customerName: '   ',
+        customerEmail: 'ok@empresa.com',
+        customerPhone: '(11) 99999-8888',
+        description: 'Descrição válida com mais de dez caracteres.',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createRequestBodySchema.safeParse({
+        customerName: 'João Silva',
+        customerEmail: 'ok@empresa.com',
+        customerPhone: 'abcdefghij',
+        description: 'Descrição válida com mais de dez caracteres.',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createRequestBodySchema.safeParse({
+        customerName: 'João Silva',
+        customerEmail: 'ok@empresa.com',
+        customerPhone: '(11) 99999-8888',
+        description: '   \n\t   ',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createRequestBodySchema.safeParse({
+        customerName: 'João Silva',
+        customerEmail: 'ok@empresa.com',
+        customerPhone: '(11) 99999-8888',
+        description: 'a'.repeat(3001),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('aceita telefone formatado com +55 e normaliza e-mail para minúsculas', () => {
+    const parsed = createRequestBodySchema.parse({
+      customerName: '  Maria Silva  ',
+      customerEmail: '  MARIA@Empresa.COM  ',
+      customerPhone: '+55 (11) 99999-8888',
+      description: '  Locação de escoramento para laje.  ',
+    });
+    expect(parsed.customerName).toBe('Maria Silva');
+    expect(parsed.customerEmail).toBe('maria@empresa.com');
+    expect(parsed.customerPhone).toBe('+55 (11) 99999-8888');
+  });
 });
